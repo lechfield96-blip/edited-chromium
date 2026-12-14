@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import ctypes
 import importlib.util
+import custom_tweaks
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'ungoogled-chromium' / 'utils'))
@@ -244,6 +245,7 @@ def main():
             source_tree,
             None
         )
+        custom_tweaks.apply_source_tweaks(source_tree)
 
     # Check if rust-toolchain folder has been populated
     HOST_CPU_IS_64BIT = sys.maxsize > 2**32
@@ -372,6 +374,8 @@ def main():
         subprocess.run([sys.executable, 'package.py', '--cpu-arch', '32bit' if args.x86 else 'arm' if args.arm else '64bit'])
     else:
         _run_build_process(*ninja_commandline)
+        custom_tweaks.write_initial_prefs(Path('out') / 'Default')
+
 
 
 if __name__ == '__main__':
