@@ -4,7 +4,6 @@ from pathlib import Path
 
 ENCODING = 'utf-8'
 
-
 def apply_source_tweaks(
     source_tree: Path,
     cache_size_bytes: int = 1073741824,       # 1 GB
@@ -17,10 +16,12 @@ def apply_source_tweaks(
     if main_delegate.exists():
         content = main_delegate.read_text(encoding=ENCODING)
         extra_includes = (
-            '#include <fstream>\n'
             '#include <string>\n'
             '#include "base/path_service.h"\n'
             '#include "base/files/file_path.h"\n'
+            '#include "base/files/file_util.h"\n'
+            '#include "base/strings/string_util.h"\n'
+            '#include "base/strings/utf_string_conversions.h"\n'
             '#if BUILDFLAG(IS_WIN)\n'
             '#include <windows.h>\n'
             '#include <shlobj.h>\n'
@@ -51,14 +52,11 @@ def apply_source_tweaks(
       base::FilePath exe_dir;
       if (base::PathService::Get(base::DIR_EXE, &exe_dir)) {{
         base::FilePath cfg_file = exe_dir.Append(FILE_PATH_LITERAL("user_data_path.txt"));
-        std::wstring custom_dir;
-        std::wifstream infile(cfg_file.value());
-        if (infile.is_open()) {{
-          std::getline(infile, custom_dir);
-          while (!custom_dir.empty() && (custom_dir.back() == L'\\r' || custom_dir.back() == L'\\n' || custom_dir.back() == L' '))
-            custom_dir.pop_back();
+        std::string utf8_dir;
+        if (base::PathExists(cfg_file) && base::ReadFileToString(cfg_file, &utf8_dir)) {{
+          base::TrimWhitespaceASCII(utf8_dir, base::TRIM_ALL, &utf8_dir);
         }}
-        if (custom_dir.empty()) {{
+        if (utf8_dir.empty()) {{
           BROWSEINFOW bi = {{0}};
           bi.lpszTitle = L"Choose a User Data folder (Cancel for default):";
           bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_USENEWUI;
@@ -66,16 +64,14 @@ def apply_source_tweaks(
           if (pidl != nullptr) {{
             wchar_t chosen_path[MAX_PATH];
             if (SHGetPathFromIDListW(pidl, chosen_path)) {{
-              custom_dir = chosen_path;
-              std::wofstream outfile(cfg_file.value());
-              if (outfile.is_open())
-                outfile << custom_dir;
+              utf8_dir = base::WideToUTF8(chosen_path);
+              base::WriteFile(cfg_file, utf8_dir);
             }}
             CoTaskMemFree(pidl);
           }}
         }}
-        if (!custom_dir.empty()) {{
-          base::FilePath resolved_dir(custom_dir);
+        if (!utf8_dir.empty()) {{
+          base::FilePath resolved_dir = base::FilePath::FromUTF8Unsafe(utf8_dir);
           if (!resolved_dir.IsAbsolute())
             resolved_dir = exe_dir.Append(resolved_dir);
           cmd->AppendSwitchPath("user-data-dir", resolved_dir);
@@ -110,7 +106,6 @@ def apply_source_tweaks(
                 'L"Software\\\\Chromium\\\\DisabledPolicies"'
             )
             target_file.write_text(content, encoding=ENCODING)
-
 
 def write_initial_prefs(out_dir: Path):
     initial_prefs = {
