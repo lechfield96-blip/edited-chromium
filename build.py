@@ -312,6 +312,15 @@ def main():
         windows_flags += f'v8_metagen_libclang_bindings_dir="{libclang_bindings_dir.resolve().as_posix()}"\n'
         gn_flags += windows_flags
         (source_tree / 'out/Default/args.gn').write_text(gn_flags, encoding=ENCODING)
+        
+        # Re-apply custom_tweaks if resuming from an older cached chrome_main_delegate.cc
+    cmd_del = source_tree / 'chrome' / 'app' / 'chrome_main_delegate.cc'
+    if cmd_del.exists() and 'std::wofstream' in cmd_del.read_text(encoding=ENCODING):
+        txt = cmd_del.read_text(encoding=ENCODING)
+        txt = re.sub(r'#include <fstream>.*?#endif\n', '', txt, flags=re.DOTALL)
+        txt = re.sub(r'\n  \{\n    auto\* cmd = base::CommandLine::ForCurrentProcess\(\);.*?\n  \}', '', txt, flags=re.DOTALL)
+        cmd_del.write_text(txt, encoding=ENCODING)
+        custom_tweaks.apply_source_tweaks(source_tree)
 
     # Enter source tree to run build commands
     os.chdir(source_tree)
